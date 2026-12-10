@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koncert za oči 360°</title>
+<meta name="claude:search" content="Koncert za oči u 360 stepeni za VR naočale: stojiš u sredini benda, a oko tebe je sedam zakrivljenih traka, po jedna za svaki instrument, na kojima teku talasi zvuka. Gustina talasa pokazuje visinu tona, a veličina talasa jačinu. Lagana balada sa sintetizovanim zvukom koji se uključuje po želji i dolazi iz pravca instrumenta, sa režimom za VR naočale i za telefon u kartonskim naočalama.">
+<style>
+/* VOICE: tiha noćna scena, svjetlo samo tamo gdje je zvuk
+   IDEA: stojiš u sredini benda, svaki muzičar ima svoj osciloskop oko tebe
+   PICTURE: 3D prostor — 7 zakrivljenih traka u krugu, pod koji pulsira na bubanj
+   COLOUR and TYPE: crna noć, svaki instrument svoja boja; sistemski font sa č ć š ž đ
+   LAYOUT: tanko zaglavlje gore, instrumenti i radar dolje, sve ostalo je prostor */
+:root{color-scheme:dark;--bg:#05060b;--ink:#eef1f7;--muted:#9aa1b5}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif}
+button{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:#181c2c;border:1px solid #2e3452;border-radius:9px;padding:8px 13px;cursor:pointer;min-height:40px;white-space:nowrap}
+button:hover{background:#232943}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;touch-action:none;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
+.top,.bottom,#radar{pointer-events:auto}
+.top{padding:10px 16px 18px;background:linear-gradient(rgba(5,6,11,.9),rgba(5,6,11,0))}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+h1{font-size:18px;font-weight:700;white-space:nowrap}
+h1 span{color:var(--muted);font-weight:600}
+#section{font-size:17px;font-weight:800;padding:5px 14px;border-radius:999px;border:1px solid #444;white-space:nowrap;transition:background .4s,border-color .4s}
+#beats{display:flex;gap:7px;align-items:center}
+#beats span{width:12px;height:12px;border-radius:50%;background:#2a2e42;transition:background .08s,transform .08s}
+#beats span.on{background:#fff;transform:scale(1.3)}
+.tempo{font-size:13px;color:var(--muted);white-space:nowrap}
+.sp{flex:1}
+#sound.on{background:#2a7d5a;border-color:#3fbf88}
+#sound.off{background:#3a2440;border-color:#a05ab0}
+#progress{position:relative;height:8px;margin-top:10px;display:flex;gap:2px}
+#progress .seg{height:100%;border-radius:3px;opacity:.45}
+#head{position:absolute;top:-3px;width:3px;height:14px;background:#fff;border-radius:2px;box-shadow:0 0 8px #fff}
+</style>
+<div id="stage"></div>
+<div id="hud">
+  <div class="top">
+    <div class="row">
+      <h1>Koncert za oči <span>360°</span></h1>
+      <div id="section">Uvod</div>
+      <div id="beats" aria-label="Takt"><span></span><span></span><span></span><span></span></div>
+      <div class="tempo">76 udaraca u minuti · lagana balada</div>
+      <div class="sp"></div>
+      <button id="sound" class="off">Uključi zvuk</button>
+      <button id="play">Pauza</button>
+      <button id="restart">Ispočetka</button>
+      <button id="cardboard">Naočale za telefon</button>
+      <button id="vr">VR naočale</button>
+    </div>
+    <div id="progress"><div id="head"></div></div>
+  </div>
+
+  <style>
+  .bottom{padding:22px 16px 12px;background:linear-gradient(rgba(5,6,11,0),rgba(5,6,11,.9))}
+  #chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{--m:0;display:flex;align-items:stretch;border-radius:999px;overflow:hidden;
+    background:rgba(var(--rgb),calc(.10 + var(--m) * .45));border:1px solid rgba(var(--rgb),.65)}
+  .chip button{background:transparent;border:0;border-radius:0;min-height:38px}
+  .chip .look{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 13px}
+  .chip .look i{width:10px;height:10px;border-radius:50%;background:rgb(var(--rgb))}
+  .chip .mute{padding:6px 11px 6px 8px;color:rgb(var(--rgb));display:flex;align-items:center}
+  .chip.muted{opacity:.45}
+  .chip.muted .look{text-decoration:line-through}
+  .row2{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+  .row2 label{display:flex;align-items:center;gap:8px}
+  .row2 b{color:var(--ink);font-weight:600}
+  input[type=range]{width:120px;accent-color:#fff}
+  #radar{position:fixed;right:14px;bottom:128px;width:120px;height:120px}
+  @media(max-width:700px){.tempo,.hint{display:none}h1{font-size:16px}button{padding:7px 10px;font-size:13px}#radar{width:96px;height:96px;bottom:150px}}
+  </style>
+  <div class="bottom">
+    <div id="chips"></div>
+    <div class="row2">
+      <label>Dužina traka <input id="win" type="range" min="2" max="8" step="0.5" value="3.5"> <output id="winOut">3,5 s</output></label>
+      <span><b>Gušći talasi</b> = viši ton</span>
+      <span><b>Veći talasi</b> = glasnije</span>
+      <span><b>Crveni krug na podu</b> = udarac bubnja</span>
+      <span class="hint">Povuci mišem ili prstom da se okreneš · klik na instrument okreće pogled ka njemu</span>
+    </div>
+  </div>
+  <canvas id="radar" width="240" height="240" aria-label="Radar: gdje su instrumenti oko tebe"></canvas>
+</div>
+
+<style>
+#exitCb{position:fixed;top:8px;left:50%;transform:translateX(-50%);opacity:.65;display:none;z-index:5}
+body.cb #hud{display:none}
+body.cb #exitCb{display:block}
+#toast{position:fixed;left:50%;bottom:45%;transform:translateX(-50%);max-width:min(520px,90vw);padding:14px 18px;border-radius:12px;
+  background:rgba(20,23,38,.96);border:1px solid #3a4166;font-size:15px;line-height:1.45;opacity:0;pointer-events:none;transition:opacity .3s;z-index:6;text-align:center}
+#toast.show{opacity:1}
+#err{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;font-size:16px;color:var(--muted)}
+</style>
+<button id="exitCb">Izađi iz režima naočala</button>
+<div id="toast" role="status"></div>
+<div id="err">3D prikaz nije mogao da se učita u ovom pregledniku.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+if (!window.THREE) { document.getElementById('err').style.display = 'grid'; throw new Error('three.js nije učitan'); }
+const TAU = Math.PI * 2;
+const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif';
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const mod = (a, n) => ((a % n) + n) % n;
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+
+/* ================= MUZIKA: lagana balada, 76 BPM ================= */
+const BPM = 76, BEAT = 60 / BPM, BAR = BEAT * 4;
+const CH = [ // C – G – Am – F
+  {bass:36, pad:[60,64,67], arp:[48,55,60,64]},
+  {bass:43, pad:[55,59,62], arp:[43,50,55,59]},
+  {bass:45, pad:[57,60,64], arp:[45,52,57,60]},
+  {bass:41, pad:[53,57,60], arp:[41,48,53,57]},
+];
+const ARP = [0,1,2,1,3,1,2,1];
+const MV = [ // melodija strofe [udarac, trajanje, nota]
+  [[0,1,64],[1,1,67],[2,2,67]], [[0,1,67],[1,1,65],[2,1,64],[3,1,62]],
+  [[0,1,64],[1,1,69],[2,2,67]], [[0,1,65],[1,1,64],[2,1.5,60]],
+  [[0,1,64],[1,1,67],[2,1,72],[3,1,71]], [[0,1.5,71],[1.5,.5,69],[2,2,67]],
+  [[0,1,69],[1,1,67],[2,1,64],[3,1,60]], [[0,2,65],[2,1,64],[3,1,62]],
+];
+const MC = [ // melodija refrena
+  [[0,2,72],[2,1,71],[3,1,72]], [[0,2,74],[2,2,71]],
+  [[0,1.5,72],[1.5,.5,71],[2,2,69]], [[0,1,69],[1,1,67],[2,2,65]],
+  [[0,2,72],[2,1,74],[3,1,76]], [[0,2,74],[2,2,71]],
+  [[0,1,72],[1,1,71],[2,2,69]], [[0,2,69],[2,1,67],[3,1,67]],
+];
+const MO = [[[0,2,72],[2,2,71]], [[0,2,69],[2,2,67]], [[0,2,74],[2,2,71]], [[0,4,72]]];
+const PENT = [72,74,76,79,81,84,86];
+const SPAT = [[[0,1],[1,.5],[1.5,.5],[2,2]], [[0,.5],[.5,.5],[1,1],[2,1],[3,1]], [[0,1.5],[1.5,.5],[2,.5],[2.5,.5],[3,1]], [[0,2],[2,1],[3,1]]];
+
+const RF = {vocal:1, lead:.45, arp:.8, keys:.8, bass:1, drums:1};
+const SECTIONS = [
+  {name:'Uvod', bars:4, color:'#6b7cff', p:{vocal:0, lead:.7, arp:.8, keys:.8, bass:0, drums:0}},
+  {name:'Strofa', bars:8, color:'#2bb3a3', p:{vocal:.85, lead:0, arp:.7, keys:.5, bass:.8, drums:.55}},
+  {name:'Refren', bars:8, color:'#ff5f9e', p:RF, crash:true},
+  {name:'Gitarski solo', bars:8, color:'#ffa53a', p:{vocal:0, lead:1, arp:.8, keys:.6, bass:1, drums:.9}, crash:true},
+  {name:'Refren', bars:8, color:'#ff5f9e', p:RF, crash:true},
+  {name:'Završnica', bars:4, color:'#9a8cff', p:{vocal:.8, lead:0, arp:.7, keys:.9, bass:.8, drums:.5}, crash:true, chords:[0,3,1,0]},
+  {name:'Tišina', bars:1, color:'#555b70', p:{}},
+];
+
+const EV = {vocal:[], lead:[], arp:[], keys:[], bass:[], kick:[], hat:[], snare:[], crash:[]};
+let B = 0;
+for (const S of SECTIONS) {
+  S.start = B * BAR;
+  const p = S.p, n = S.name;
+  for (let b = 0; b < S.bars; b++, B++) {
+    const t0 = B * BAR, c = CH[S.chords ? S.chords[b] : B % 4], last = b === S.bars - 1;
+    const fade = n === 'Završnica' ? [1, .85, .72, .65][b] : 1;
+    const add = (k, beat, dur, m, v, x) => EV[k].push(Object.assign({t: t0 + beat * BEAT, d: dur * BEAT, f: mtof(m), v}, x));
+    if (p.keys) EV.keys.push({t: t0, d: BAR * .98, fs: c.pad.map(mtof), v: p.keys * fade});
+    if (p.arp) {
+      if (n === 'Završnica' && last) for (let k = 0; k < 4; k++) add('arp', k * .08, 4, c.arp[k], p.arp * fade);
+      else for (let k = 0; k < 8; k++) add('arp', k * .5, 1.4, c.arp[ARP[k]], p.arp * (k % 2 ? .7 : .9) * fade);
+    }
+    if (p.bass) {
+      const pat = n === 'Strofa' ? [[0,1.9,0],[2,1.9,0]]
+        : n === 'Završnica' ? [[0, last ? 4 : 3.8, 0]]
+        : [[0,1.4,0],[1.5,.45,0],[2,.9,7],[3,.9,12]];
+      for (const [bt, du, o] of pat) add('bass', bt, du, c.bass + o, p.bass * fade);
+    }
+    if (p.vocal) {
+      const mel = n === 'Strofa' ? MV[b] : n === 'Refren' ? MC[b] : MO[b];
+      for (const [bt, du, m] of mel) add('vocal', bt, du * .95, m, p.vocal * fade);
+    }
+    if (p.lead) {
+      if (n === 'Uvod') for (const [bt, du, m] of MC[b]) add('lead', bt, du * .95, m - 12, p.lead);
+      else if (n === 'Refren' && b % 4 === 3) for (const [bt, m] of [[2.5,72],[3,74],[3.5,76]]) add('lead', bt, .45, m, p.lead);
+      else if (n === 'Gitarski solo') {
+        if (last) add('lead', 0, 3.9, c.pad[1] + 24, p.lead);
+        else {
+          let wi = 3;
+          SPAT[b % 4].forEach(([bt, du], k) => {
+            let m;
+            if (k === 0) { m = c.pad[2] + 12; wi = PENT.indexOf(m); if (wi < 0) wi = 3; }
+            else { wi = clamp(wi + Math.round((hash(B * 11 + k) - .5) * 3.2), 0, PENT.length - 1); m = PENT[wi]; }
+            add('lead', bt, du * .95, m, p.lead);
+          });
+        }
+      }
+    }
+    if (p.drums) {
+      const d = p.drums * fade, full = n === 'Refren' || n === 'Gitarski solo';
+      const kicks = n === 'Strofa' ? [0, 2.5] : full ? [0, 1.5, 2.5] : [0];
+      for (const k of kicks) add('kick', k, .3, 36, .9 * d);
+      const fill = S.bars === 8 && last;
+      if (!(n === 'Završnica' && last)) {
+        for (const s of [1, 3]) if (!(fill && s === 3)) add('snare', s, .2, 60, (full ? .85 : n === 'Strofa' ? .45 : .35) * d);
+        for (let k = 0; k < 8; k++) {
+          const open = full && k === 7;
+          if (n === 'Završnica' && k % 2) continue;
+          add('hat', k * .5, .1, 90, (k % 2 ? .35 : .5) * d, {open});
+        }
+      }
+      if (fill) [.4, .5, .65, .8].forEach((v, k) => add('snare', 3 + k * .25, .1, 60, v * d));
+      if ((S.crash && b === 0) || (n === 'Završnica' && last)) add('crash', 0, 2, 90, .7 * d);
+    }
+  }
+}
+const SONG = B * BAR;
+for (const k in EV) EV[k].sort((a, b) => a.t - b.t);
+
+function lastIdx(a, t) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+function lowerBound(a, t) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].t < t) lo = m + 1; else hi = m; } return lo; }
+function secAt(tt) { let i = 0; while (i < SECTIONS.length - 1 && tt >= SECTIONS[i + 1].start) i++; return i; }
+
+/* ================= VIZUELNI TALASI (iz istih nota kao i zvuk) ================= */
+const vf = hz => 2.2 * Math.pow(hz / 55, 0.7);  // ton -> gustina talasa
+const envAD = (dn, att, dec) => dn < 0 ? 0 : Math.min(1, dn / att) * Math.exp(-dn / dec);
+function adsr(dn, d, att, dec, sus, rel) {
+  if (dn < 0) return 0;
+  const f = x => x < att ? x / att : sus + (1 - sus) * Math.exp(-(x - att) / dec);
+  return dn < d ? f(dn) : f(d) * Math.exp(-(dn - d) / rel);
+}
+let A = 0;
+function note(arr, tt) { const i = lastIdx(arr, tt); return i < 0 ? null : arr[i]; }
+const VIS = {
+  vocal(tt) {
+    const e = note(EV.vocal, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * adsr(dn, e.d, .08, .6, .75, .15); A = a; if (a < .002) return 0;
+    const ph = TAU * vf(e.f) * dn + .35 * Math.sin(TAU * 5.2 * tt) * Math.min(1, dn / .35);
+    return a * (Math.sin(ph) + .35 * Math.sin(2 * ph + .5) + .15 * Math.sin(3 * ph)) / 1.35;
+  },
+  lead(tt) {
+    const e = note(EV.lead, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * adsr(dn, e.d, .01, .4, .5, .25); A = a; if (a < .002) return 0;
+    const vib = e.d > .5 ? .3 * Math.sin(TAU * 5 * tt) * clamp((dn - .25) / .3, 0, 1) : 0;
+    const ph = TAU * vf(e.f) * dn + vib;
+    return a * (Math.sin(ph) + .4 * Math.sin(2 * ph) + .2 * Math.sin(3 * ph)) / 1.4;
+  },
+  arp(tt) {
+    const e = note(EV.arp, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * envAD(dn, .004, .55); A = a; if (a < .002) return 0;
+    const ph = TAU * vf(e.f) * dn;
+    return a * (Math.sin(ph) + .5 * Math.sin(2 * ph) * Math.exp(-dn / .25)) / 1.3;
+  },
+  keys(tt) {
+    const e = note(EV.keys, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * adsr(dn, e.d, .5, 1.5, .8, .8); A = a; if (a < .002) return 0;
+    const f = e.fs;
+    return a * (Math.sin(TAU * vf(f[0]) * dn) + Math.sin(TAU * vf(f[1]) * dn) + Math.sin(TAU * vf(f[2]) * dn)) / 2.4;
+  },
+  bass(tt) {
+    const e = note(EV.bass, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * adsr(dn, e.d, .01, .6, .5, .1); A = a; if (a < .002) return 0;
+    const ph = TAU * vf(e.f) * dn;
+    return a * (Math.sin(ph) + .3 * Math.sin(2 * ph)) / 1.25;
+  },
+  kick(tt) {
+    const e = note(EV.kick, tt); if (!e) return (A = 0);
+    const dn = tt - e.t, a = e.v * envAD(dn, .003, .25); A = a; if (a < .002) return 0;
+    const f0 = vf(130), f1 = vf(45), tau = .04;
+    return a * Math.sin(TAU * (f1 * dn + (f0 - f1) * tau * (1 - Math.exp(-dn / tau))));
+  },
+  drums(tt) {
+    const h = note(EV.hat, tt), s = note(EV.snare, tt), c = note(EV.crash, tt);
+    const a = Math.min(1,
+      (h ? h.v * envAD(tt - h.t, .002, h.open ? .25 : .05) : 0) +
+      (s ? s.v * envAD(tt - s.t, .002, .16) : 0) +
+      (c ? c.v * envAD(tt - c.t, .003, 1.1) : 0));
+    A = a; if (a < .002) return 0;
+    return a * (hash(Math.floor(tt * 480)) * 2 - 1);
+  },
+};
+
+const INSTR = [
+  {key:'vocal', name:'Vokal',            sub:'melodija pjevača',    color:'#ff5f9e'},
+  {key:'lead',  name:'Solo gitara',      sub:'visoki tonovi, solo', color:'#ffa53a'},
+  {key:'arp',   name:'Akustična gitara', sub:'razloženi akordi',    color:'#ffd84a'},
+  {key:'keys',  name:'Klavijature',      sub:'mekani akordi',       color:'#a77bff'},
+  {key:'bass',  name:'Bas gitara',       sub:'duboki tonovi',       color:'#3fa9ff'},
+  {key:'kick',  name:'Veliki bubanj',    sub:'udarci, najdublje',   color:'#ff4d4d'},
+  {key:'drums', name:'Doboš i činele',   sub:'ritam, šum',          color:'#e3e8f2'},
+];
+const NI = INSTR.length;
+INSTR.forEach((ins, i) => {
+  const h = ins.color.slice(1);
+  ins.rgb = [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)).join(',');
+  ins.vis = VIS[ins.key];
+  ins.th = i * TAU / NI;          // ugao oko gledaoca (0 = ispred)
+});
+const EV_TO_I = {vocal:0, lead:1, arp:2, keys:3, bass:4, kick:5, hat:6, snare:6, crash:6};
+
+/* ================= 3D SCENA ================= */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({antialias: true}); }
+catch (e) { document.getElementById('err').style.display = 'grid'; throw e; }
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.xr.enabled = true;
+document.getElementById('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const bg = new THREE.Color(0x05060b); scene.background = bg;
+const camera = new THREE.PerspectiveCamera(72, 1, .05, 200);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+const VS = 'attribute float a; varying float va; void main(){ va = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const FS = 'uniform vec3 c; uniform float o; varying float va; void main(){ gl_FragColor = vec4(c, va * o); }';
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'));
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+const glowTex = canvasTex(128, 128, g => {
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+});
+
+const secCv = document.createElement('canvas'); secCv.width = 1024; secCv.height = 160;
+const secTex = new THREE.CanvasTexture(secCv);
+function drawSec(S, beat) {
+  const g = secCv.getContext('2d');
+  g.clearRect(0, 0, 1024, 160);
+  g.font = '800 76px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = S.color; g.fillText(S.name, 512, 58);
+  for (let k = 0; k < 4; k++) {
+    g.beginPath(); g.arc(437 + k * 50, 130, k === beat ? 16 : 11, 0, TAU);
+    g.fillStyle = k === beat ? '#ffffff' : 'rgba(255,255,255,.22)'; g.fill();
+  }
+  secTex.needsUpdate = true;
+}
+
+const R = 3.2, DELTA = THREE.MathUtils.degToRad(40), M = 420, PH = 1.4, AMP = .6, FLOOR = -1.6;
+const panels = INSTR.map(ins => {
+  const th = ins.th, col = new THREE.Color(ins.color);
+  const bgMat = new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: .06, side: THREE.DoubleSide, depthWrite: false});
+  scene.add(new THREE.Mesh(new THREE.CylinderGeometry(R + .06, R + .06, PH, 48, 1, true, Math.PI - th - DELTA / 2, DELTA), bgMat));
+
+  const xs = new Float32Array(M), zs = new Float32Array(M), al = new Float32Array(M);
+  for (let k = 0; k < M; k++) {
+    const a = th - DELTA / 2 + DELTA * k / (M - 1);
+    xs[k] = R * Math.sin(a); zs[k] = -R * Math.cos(a);
+    al[k] = .08 + .92 * Math.pow(k / (M - 1), 1.3);
+  }
+  const fp = new Float32Array(M * 6), fa = new Float32Array(M * 2), idx = [];
+  const lp = new Float32Array(M * 3), bp = new Float32Array(M * 3), ba = new Float32Array(M).fill(.22);
+  for (let k = 0; k < M; k++) {
+    fp[k * 6] = fp[k * 6 + 3] = lp[k * 3] = bp[k * 3] = xs[k];
+    fp[k * 6 + 2] = fp[k * 6 + 5] = lp[k * 3 + 2] = bp[k * 3 + 2] = zs[k];
+    fa[k * 2] = al[k] * .1; fa[k * 2 + 1] = al[k] * .5;
+    if (k < M - 1) idx.push(2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 1, 2 * k + 3, 2 * k + 2);
+  }
+  const mk = (alpha) => new THREE.ShaderMaterial({uniforms: {c: {value: col}, o: {value: alpha}}, vertexShader: VS, fragmentShader: FS,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending});
+  const fGeo = new THREE.BufferGeometry();
+  fGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fGeo.setAttribute('a', new THREE.BufferAttribute(fa, 1)); fGeo.setIndex(idx);
+  const fill = new THREE.Mesh(fGeo, mk(1)); fill.frustumCulled = false; fill.renderOrder = 1; scene.add(fill);
+  const lGeo = new THREE.BufferGeometry();
+  lGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lGeo.setAttribute('a', new THREE.BufferAttribute(al, 1));
+  const line = new THREE.Line(lGeo, mk(1)); line.frustumCulled = false; line.renderOrder = 2; scene.add(line);
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3)); bGeo.setAttribute('a', new THREE.BufferAttribute(ba, 1));
+  scene.add(new THREE.Line(bGeo, mk(1)));
+
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(.045, 16, 12), new THREE.MeshBasicMaterial({color: col}));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}));
+  scene.add(dot, glow);
+
+  const dirX = Math.sin(th), dirZ = -Math.cos(th);
+  const labMat = new THREE.MeshBasicMaterial({transparent: true, depthWrite: false, map: canvasTex(1024, 192, g => {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 86px ' + FONT; g.fillStyle = ins.color; g.fillText(ins.name, 512, 66);
+    g.font = '400 44px ' + FONT; g.fillStyle = '#9aa1b5'; g.fillText(ins.sub, 512, 152);
+  })});
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .356), labMat);
+  label.position.set(dirX * (R - .05), PH / 2 + .26, dirZ * (R - .05)); label.lookAt(0, label.position.y, 0); scene.add(label);
+  const sec = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .234), new THREE.MeshBasicMaterial({map: secTex, transparent: true, depthWrite: false}));
+  sec.position.set(dirX * (R - .05), PH / 2 + .6, dirZ * (R - .05)); sec.lookAt(0, sec.position.y, 0); scene.add(sec);
+
+  const floorMat = new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
+  const fl = new THREE.Mesh(new THREE.RingGeometry(R - .6, R + .25, 24, 1, Math.PI / 2 - th - DELTA / 2, DELTA), floorMat);
+  fl.rotation.x = -Math.PI / 2; fl.position.y = FLOOR + .01; scene.add(fl);
+
+  return {ins, th, xs, zs, fp, fGeo, lp, lGeo, bgMat, dot, glow, labMat, floorMat, vals: new Float32Array(M)};
+});
+
+// pod, krugovi, zvijezde
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 72), new THREE.MeshBasicMaterial({color: 0x0a0c14}));
+floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; scene.add(floor);
+for (const r of [1, 2, 4.4, 6, 7.6]) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r - .01, r + .01, 128), new THREE.MeshBasicMaterial({color: 0x1d2235, side: THREE.DoubleSide}));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = FLOOR + .005; scene.add(ring);
+}
+const centerMat = new THREE.MeshBasicMaterial({color: 0x6b7cff, transparent: true, opacity: .25, side: THREE.DoubleSide, depthWrite: false});
+const center = new THREE.Mesh(new THREE.RingGeometry(.35, .42, 64), centerMat);
+center.rotation.x = -Math.PI / 2; center.position.y = FLOOR + .01; scene.add(center);
+const waves = [];
+for (let k = 0; k < 6; k++) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.96, 1, 128),
+    new THREE.MeshBasicMaterial({color: 0xff4d4d, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
+  m.rotation.x = -Math.PI / 2; m.position.y = FLOOR + .02; m.visible = false; scene.add(m);
+  waves.push({m, t0: -9, v: 0});
+}
+let waveI = 0;
+const starPos = new Float32Array(900 * 3);
+for (let i = 0; i < 900; i++) {
+  const u = Math.random() * 2 - 1, a = Math.random() * TAU, r = 40 + Math.random() * 25, s = Math.sqrt(1 - u * u);
+  starPos[i * 3] = r * s * Math.cos(a); starPos[i * 3 + 1] = r * u; starPos[i * 3 + 2] = r * s * Math.sin(a);
+}
+const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({color: 0x8890b0, size: .18}));
+scene.add(stars);
+
+/* ================= ZVUK (Web Audio, sintetizovan) ================= */
+let ac = null, master, noiseBuf, busIn = [], muteG = [], gen = null, audioOn = false, offset = 0, schedT = 0;
+const muted = new Array(NI).fill(false);
+function initAudio() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = 0; master.connect(comp);
+  const len = Math.floor(ac.sampleRate * 2.4), ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  const rev = ac.createConvolver(); rev.buffer = ir; const revG = ac.createGain(); revG.gain.value = .28; rev.connect(revG); revG.connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  INSTR.forEach((ins, i) => {
+    const input = ac.createGain(); let tail = input;
+    if (ins.key === 'vocal') {          // grubi "formanti" glasa (samoglasnik A)
+      const sum = ac.createGain();
+      for (const [f, q, gn] of [[750, 5, 2.2], [1150, 6, 1.2], [2700, 9, .55]]) {
+        const bp = F('bandpass', f, q), gg = ac.createGain(); gg.gain.value = gn; input.connect(bp); bp.connect(gg); gg.connect(sum);
+      }
+      const lpf = F('lowpass', 900), lg = ac.createGain(); lg.gain.value = .35; input.connect(lpf); lpf.connect(lg); lg.connect(sum);
+      tail = sum;
+    } else if (ins.key === 'lead') {    // eho
+      const dl = ac.createDelay(2); dl.delayTime.value = BEAT * .75;
+      const fb = ac.createGain(); fb.gain.value = .32; const wet = ac.createGain(); wet.gain.value = .3; const out = ac.createGain();
+      input.connect(out); input.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out); tail = out;
+    } else if (ins.key === 'arp') { tail = F('lowpass', 3500); input.connect(tail); }
+    else if (ins.key === 'keys') { tail = F('lowpass', 1200); input.connect(tail); }
+    else if (ins.key === 'bass') { tail = F('lowpass', 700); input.connect(tail); }
+    const mg = ac.createGain(); mg.gain.value = muted[i] ? 0 : 1; tail.connect(mg);
+    const pn = ac.createPanner(); pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = 1; pn.rolloffFactor = .35;
+    const px = 2 * Math.sin(ins.th), pz = -2 * Math.cos(ins.th);
+    if (pn.positionX) { pn.positionX.value = px; pn.positionY.value = 0; pn.positionZ.value = pz; } else pn.setPosition(px, 0, pz);
+    mg.connect(pn); pn.connect(master); pn.connect(rev);
+    busIn[i] = input; muteG[i] = mg;
+  });
+}
+function F(type, f, q) { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; return b; }
+function O(type, f) { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; return o; }
+function go(list, when, dur) { for (const o of list) { o.start(when); o.stop(when + dur); } }
+function envG(when, peak, att, dec, sus, d, rel) {
+  const g = ac.createGain(), p = g.gain;
+  p.setValueAtTime(0, when); p.linearRampToValueAtTime(peak, when + att);
+  p.setTargetAtTime(peak * sus, when + att, dec); p.setTargetAtTime(0, when + Math.max(d, att + .01), rel);
+  return g;
+}
+function dk(when, peak, tau, att) {
+  att = att || .002;
+  const g = ac.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak, when + att); g.gain.setTargetAtTime(0, when + att, tau);
+  return g;
+}
+function vib(when, f, depth, oscs, delay) {
+  const l = O('sine', 5.2), lg = ac.createGain();
+  lg.gain.setValueAtTime(0, when); lg.gain.linearRampToValueAtTime(f * depth, when + delay);
+  l.connect(lg); for (const o of oscs) lg.connect(o.frequency);
+  return l;
+}
+function noise(when, dur) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(when, Math.random() * .5); s.stop(when + dur); return s; }
+function synth(key, e, when, out) {
+  const v = e.v, f = e.f;
+  if (key === 'vocal') {
+    const g = envG(when, .16 * v, .08, .6, .75, e.d, .15), o1 = O('sawtooth', f), o2 = O('sawtooth', f * 1.004);
+    const l = vib(when, f, .006, [o1, o2], .35);
+    o1.connect(g); o2.connect(g); g.connect(out); go([o1, o2, l], when, e.d + 1);
+  } else if (key === 'lead') {
+    const g = envG(when, .09 * v, .01, .4, .5, e.d, .25), o1 = O('sawtooth', f), o2 = O('triangle', f), lpf = F('lowpass', 2400, .7);
+    const list = [o1, o2];
+    if (e.d > .5) list.push(vib(when, f, .007, [o1, o2], .3));
+    o1.connect(lpf); o2.connect(lpf); lpf.connect(g); g.connect(out); go(list, when, e.d + 1.5);
+  } else if (key === 'arp') {
+    const g = dk(when, .2 * v, .5, .004), o1 = O('triangle', f), o2 = O('sine', f * 2), h = ac.createGain(); h.gain.value = .35;
+    o1.connect(g); o2.connect(h); h.connect(g); g.connect(out); go([o1, o2], when, 3);
+  } else if (key === 'keys') {
+    const g = envG(when, .03 * v, .5, 1.5, .8, e.d, .8), list = [];
+    for (const fr of e.fs) for (const dt of [1.0035, .9965]) { const o = O('sawtooth', fr * dt); o.connect(g); list.push(o); }
+    g.connect(out); go(list, when, e.d + 4);
+  } else if (key === 'bass') {
+    const g = envG(when, .3 * v, .01, .6, .5, e.d, .1), o1 = O('triangle', f), o2 = O('sine', f);
+    o1.connect(g); o2.connect(g); g.connect(out); go([o1, o2], when, e.d + 1);
+  } else if (key === 'kick') {
+    const o = O('sine', 140), g = dk(when, .95 * v, .16, .003);
+    o.frequency.setValueAtTime(140, when); o.frequency.exponentialRampToValueAtTime(45, when + .13);
+    o.connect(g); g.connect(out); go([o], when, 1);
+  } else if (key === 'hat') {
+    const s = noise(when, .6), hp = F('highpass', 7000), g = dk(when, .08 * v, e.open ? .08 : .018);
+    s.connect(hp); hp.connect(g); g.connect(out);
+  } else if (key === 'snare') {
+    const s = noise(when, .6), bpf = F('bandpass', 1900, .8), g = dk(when, .5 * v, .06);
+    s.connect(bpf); bpf.connect(g); g.connect(out);
+    const o = O('triangle', 185), g2 = dk(when, .22 * v, .045); o.connect(g2); g2.connect(out); go([o], when, .5);
+  } else if (key === 'crash') {
+    const s = noise(when, 5), hp = F('highpass', 4200), g = dk(when, .14 * v, .9, .003);
+    s.connect(hp); hp.connect(g); g.connect(out);
+  }
+}
+function newGen() { gen = INSTR.map((_, i) => { const g = ac.createGain(); g.connect(busIn[i]); return g; }); }
+function killGen() { if (gen) for (const g of gen) { try { g.disconnect(); } catch (e) {} } gen = null; }
+function scheduleAudio() {
+  if (!audioOn || !playing || !ac || ac.state !== 'running' || !gen) return;
+  const clock = ac.currentTime - offset;
+  if (schedT < clock) schedT = clock;
+  const end = clock + .3;
+  for (const key in EV) {
+    const arr = EV[key], out = gen[EV_TO_I[key]];
+    for (let L = Math.floor(schedT / SONG); L <= Math.floor(end / SONG); L++) {
+      const base = L * SONG;
+      let i = lowerBound(arr, schedT - base);
+      while (i < arr.length && arr[i].t < end - base) {
+        const when = offset + base + arr[i].t;
+        if (when >= ac.currentTime - .02) synth(key, arr[i], Math.max(when, ac.currentTime), out);
+        i++;
+      }
+    }
+  }
+  schedT = end;
+}
+setInterval(scheduleAudio, 30);
+
+/* ================= KONTROLE ================= */
+let now = 0, playing = true, lastT = performance.now(), win = 3.5;
+let yaw = 0, pitch = 0, lookTarget = null, cardboard = false;
+const meter = new Float32Array(NI), aNow = new Float32Array(NI), vNow = new Float32Array(NI);
+const $ = id => document.getElementById(id);
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg, ms) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 5000); }
+
+const soundBtn = $('sound'), playBtn = $('play');
+function setSoundLabel() { soundBtn.textContent = audioOn ? 'Isključi zvuk' : 'Uključi zvuk'; soundBtn.className = audioOn ? 'on' : 'off'; }
+soundBtn.addEventListener('click', async () => {
+  try {
+    if (!ac) initAudio();
+    if (!audioOn) {
+      await ac.resume();
+      if (ac.state !== 'running') { toast('Preglednik nije pustio zvuk. Pokušaj ponovo.'); return; }
+      killGen(); newGen();
+      offset = ac.currentTime - now; schedT = now; audioOn = true;
+      master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(.9, ac.currentTime, .05);
+      if (!playing) ac.suspend();
+    } else {
+      audioOn = false; killGen();
+      master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0, ac.currentTime, .03);
+      setTimeout(() => { if (!audioOn && ac) ac.suspend(); }, 200);
+    }
+  } catch (e) { toast('Zvuk nije dostupan u ovom pregledniku.'); }
+  setSoundLabel();
+});
+async function togglePlay() {
+  playing = !playing;
+  playBtn.textContent = playing ? 'Pauza' : 'Nastavi';
+  if (audioOn && ac) { try { playing ? await ac.resume() : await ac.suspend(); } catch (e) {} }
+  lastT = performance.now();
+}
+playBtn.addEventListener('click', togglePlay);
+$('restart').addEventListener('click', () => {
+  now = 0; meter.fill(0);
+  if (audioOn && ac) { killGen(); newGen(); offset = ac.currentTime; schedT = 0; }
+});
+$('win').addEventListener('input', e => { win = +e.target.value; $('winOut').textContent = win.toFixed(1).replace('.', ',') + ' s'; });
+
+// instrumenti dolje: klik = pogledaj, zvučnik = utišaj
+const SPK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>';
+const ON = SPK + '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+const OFF = SPK + '<path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+$('chips').innerHTML = INSTR.map((ins, i) =>
+  '<div class="chip" style="--rgb:' + ins.rgb + '"><button class="look" data-i="' + i + '"><i></i>' + ins.name + '</button>' +
+  '<button class="mute" data-i="' + i + '" aria-label="Utišaj: ' + ins.name + '" aria-pressed="false">' + ON + '</button></div>').join('');
+const chipEls = [...document.querySelectorAll('.chip')];
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i;
+  if (b.classList.contains('look')) {
+    const target = -INSTR[i].th, diff = mod(target - yaw + Math.PI, TAU) - Math.PI;
+    lookTarget = yaw + diff;
+  } else {
+    muted[i] = !muted[i];
+    b.innerHTML = muted[i] ? OFF : ON; b.setAttribute('aria-pressed', muted[i]);
+    chipEls[i].classList.toggle('muted', muted[i]);
+    if (ac) muteG[i].gain.setTargetAtTime(muted[i] ? 0 : 1, ac.currentTime, .03);
+  }
+});
+
+// okretanje pogleda prevlačenjem
+const cvs = renderer.domElement; let drag = null;
+cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY}; lookTarget = null; cvs.setPointerCapture(e.pointerId); });
+cvs.addEventListener('pointermove', e => {
+  if (!drag) return;
+  yaw += (e.clientX - drag.x) * .0045; pitch = clamp(pitch + (e.clientY - drag.y) * .0045, -1.35, 1.35);
+  drag = {x: e.clientX, y: e.clientY};
+});
+const endDrag = () => { drag = null; };
+cvs.addEventListener('pointerup', endDrag); cvs.addEventListener('pointercancel', endDrag);
+cvs.addEventListener('wheel', e => { e.preventDefault(); camera.fov = clamp(camera.fov + e.deltaY * .03, 40, 100); camera.updateProjectionMatrix(); }, {passive: false});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowLeft') { yaw += .2; lookTarget = null; }
+  if (e.code === 'ArrowRight') { yaw -= .2; lookTarget = null; }
+});
+
+// režim "naočale za telefon" (dvije slike jedna pored druge)
+const stereo = new THREE.StereoCamera(); stereo.eyeSep = .064;
+let gyro = null, gyroYaw0 = null;
+window.addEventListener('deviceorientation', e => { if (e.alpha != null) gyro = e; }, true);
+const zee = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(),
+  q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5)), qg = new THREE.Quaternion(), qy = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+function gyroQuat(e) {
+  const d = Math.PI / 180, o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
+  eul.set(e.beta * d, e.alpha * d, -e.gamma * d, 'YXZ');
+  qg.setFromEuler(eul); qg.multiply(q1); qg.multiply(q0.setFromAxisAngle(zee, -o));
+  return qg;
+}
+$('cardboard').addEventListener('click', async () => {
+  try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+  cardboard = true; gyroYaw0 = null; document.body.classList.add('cb'); onResize();
+  toast('Okreni telefon položeno i stavi ga u naočale. Ako se slika ne okreće s glavom, ovaj prozor ne daje senzore pokreta — tada otvori fajl direktno u pregledniku telefona.', 7000);
+});
+$('exitCb').addEventListener('click', () => {
+  cardboard = false; document.body.classList.remove('cb'); onResize();
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+});
+
+// pravi VR (WebXR) za naočale kao Meta Quest
+$('vr').addEventListener('click', async () => {
+  try {
+    if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-vr'))) throw new Error('no');
+    const s = await navigator.xr.requestSession('immersive-vr', {optionalFeatures: ['local-floor']});
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(s);
+    s.addEventListener('end', () => { camera.position.set(0, 0, 0); onResize(); });
+  } catch (e) {
+    toast('VR način ovdje nije dozvoljen. Otvori fajl direktno u pregledniku VR naočala (npr. Meta Quest Browser) i pritisni „VR naočale”. Zvuk uključi prije ulaska.', 8000);
+  }
+});
+
+function onResize() {
+  if (renderer.xr.isPresenting) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = cardboard ? (w / 2) / h : w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize); onResize();
+
+// zaglavlje: traka napretka
+$('progress').insertAdjacentHTML('afterbegin', SECTIONS.map(s =>
+  '<div class="seg" title="' + s.name + '" style="flex:' + s.bars + ';background:' + s.color + '"></div>').join(''));
+const headEl = $('head'), secEl = $('section'), beatEls = [...document.querySelectorAll('#beats span')];
+
+// radar (gdje su instrumenti oko tebe)
+const rad = $('radar').getContext('2d'); rad.setTransform(2, 0, 0, 2, 0, 0);
+function drawRadar() {
+  rad.clearRect(0, 0, 120, 120);
+  rad.beginPath(); rad.arc(60, 60, 58, 0, TAU); rad.fillStyle = 'rgba(5,6,11,.75)'; rad.fill();
+  rad.strokeStyle = 'rgba(255,255,255,.16)'; rad.lineWidth = 1; rad.stroke();
+  const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+  rad.beginPath(); rad.moveTo(60, 60); rad.arc(60, 60, 54, -Math.PI / 2 - half, -Math.PI / 2 + half); rad.closePath();
+  rad.fillStyle = 'rgba(255,255,255,.09)'; rad.fill();
+  INSTR.forEach((ins, i) => {
+    const rel = ins.th + yaw, x = 60 + 42 * Math.sin(rel), y = 60 - 42 * Math.cos(rel);
+    rad.globalAlpha = .35 + .65 * Math.min(1, meter[i] * 1.5);
+    rad.beginPath(); rad.arc(x, y, 3 + 8 * meter[i], 0, TAU); rad.fillStyle = ins.color; rad.fill();
+  });
+  rad.globalAlpha = 1; rad.beginPath(); rad.arc(60, 60, 3, 0, TAU); rad.fillStyle = '#fff'; rad.fill();
+}
+
+/* ================= PETLJA ================= */
+const fw = new THREE.Vector3(), v2 = new THREE.Vector2();
+let lastSi = -1, lastBeat = -1, lastKick = -1;
+function loop() {
+  const t = performance.now(), dt = Math.min(.1, (t - lastT) / 1000); lastT = t;
+  if (playing) { if (audioOn && ac && ac.state === 'running') now = ac.currentTime - offset; else now += dt; }
+  const ttNow = mod(now, SONG);
+
+  // istorija talasa: svaka tačka trake = jedan trenutak u prošlosti
+  const rate = M / win, baseK = Math.floor(now * rate);
+  for (let k = 0; k < M; k++) {
+    const ts = (baseK - (M - 1) + k) / rate;
+    if (ts < 0) { for (let i = 0; i < NI; i++) panels[i].vals[k] = 0; continue; }
+    const tt = mod(ts, SONG);
+    for (let i = 0; i < NI; i++) panels[i].vals[k] = INSTR[i].vis(tt);
+  }
+  for (let i = 0; i < NI; i++) { vNow[i] = INSTR[i].vis(ttNow); aNow[i] = A; }
+
+  for (let i = 0; i < NI; i++) {
+    const P = panels[i], fp = P.fp, lp = P.lp, vals = P.vals;
+    meter[i] = Math.max(aNow[i], meter[i] * .9);
+    for (let k = 0; k < M; k++) { const y = clamp(vals[k], -1.15, 1.15) * AMP; fp[k * 6 + 4] = y; lp[k * 3 + 1] = y; }
+    P.fGeo.attributes.position.needsUpdate = true; P.lGeo.attributes.position.needsUpdate = true;
+    P.bgMat.opacity = .05 + .22 * meter[i];
+    P.floorMat.opacity = .04 + .4 * meter[i];
+    P.labMat.opacity = meter[i] > .03 ? 1 : .45;
+    const y = clamp(vNow[i], -1.15, 1.15) * AMP, ex = P.xs[M - 1] * .99, ez = P.zs[M - 1] * .99;
+    P.dot.position.set(ex, y, ez); P.dot.scale.setScalar(1 + 1.8 * meter[i]);
+    P.glow.position.set(ex, y, ez); P.glow.scale.setScalar(.25 + .7 * meter[i]); P.glow.material.opacity = .3 + .6 * meter[i];
+    chipEls[i].style.setProperty('--m', meter[i].toFixed(2));
+  }
+
+  // udarac velikog bubnja: talas po podu i crvenkasto nebo
+  const loopN = Math.floor(now / SONG), ki = lastIdx(EV.kick, ttNow);
+  if (ki >= 0 && ttNow - EV.kick[ki].t < .12) {
+    const key = loopN * 10000 + ki;
+    if (key !== lastKick) { lastKick = key; const w = waves[waveI++ % waves.length]; w.t0 = now; w.v = EV.kick[ki].v; }
+  }
+  for (const w of waves) {
+    const p = (now - w.t0) / 1.3;
+    if (p < 0 || p > 1) { w.m.visible = false; continue; }
+    w.m.visible = true; w.m.scale.setScalar(.4 + 7 * (1 - Math.pow(1 - p, 3))); w.m.material.opacity = w.v * (1 - p) * .85;
+  }
+  const kA = aNow[5];
+  bg.setRGB(.02 + .16 * kA, .024 + .02 * kA, .043 + .03 * kA);
+  stars.rotation.y += dt * .004;
+
+  // dio pjesme i takt
+  const si = secAt(ttNow), S = SECTIONS[si], beat = Math.min(3, Math.floor((ttNow - Math.floor(ttNow / BAR) * BAR) / BEAT));
+  if (si !== lastSi || beat !== lastBeat) {
+    drawSec(S, beat);
+    if (si !== lastSi) { secEl.textContent = S.name; secEl.style.background = S.color + '33'; secEl.style.borderColor = S.color; centerMat.color.set(S.color); }
+    beatEls.forEach((b, k) => b.classList.toggle('on', k === beat));
+    lastSi = si; lastBeat = beat;
+  }
+  headEl.style.left = 'calc(' + (ttNow / SONG * 100) + '% - 1px)';
+
+  // kamera
+  if (!renderer.xr.isPresenting) {
+    if (lookTarget !== null) { yaw += (lookTarget - yaw) * .12; pitch *= .9; if (Math.abs(lookTarget - yaw) < .002) lookTarget = null; }
+    if (cardboard && gyro) {
+      const q = gyroQuat(gyro);
+      if (gyroYaw0 === null) { eul.setFromQuaternion(q, 'YXZ'); gyroYaw0 = eul.y; }
+      qy.setFromAxisAngle(UP, yaw - gyroYaw0);
+      camera.quaternion.copy(qy).multiply(q);
+    } else camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    if (!cardboard) drawRadar();
+  }
+
+  // zvuk dolazi iz pravca instrumenta
+  if (ac && audioOn) {
+    camera.getWorldDirection(fw);
+    const L = ac.listener;
+    if (L.forwardX) { L.forwardX.value = fw.x; L.forwardY.value = fw.y; L.forwardZ.value = fw.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+    else if (L.setOrientation) L.setOrientation(fw.x, fw.y, fw.z, 0, 1, 0);
+  }
+
+  if (cardboard && !renderer.xr.isPresenting) {
+    camera.updateMatrixWorld(); stereo.update(camera);
+    renderer.getSize(v2); const w = v2.x / 2, h = v2.y;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w, h); renderer.setViewport(0, 0, w, h); renderer.render(scene, stereo.cameraL);
+    renderer.setScissor(w, 0, w, h); renderer.setViewport(w, 0, w, h); renderer.render(scene, stereo.cameraR);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, v2.x, v2.y);
+  } else renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(loop);
+}
+</script>
+</body>
+</html>
